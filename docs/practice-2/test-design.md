@@ -1,6 +1,6 @@
 # Test-design ядра: Authorization и Card-Management
 
-Источники: tz/04, tz/05, лекция 3. Суммы в копейках.
+Источники: tz/04, tz/05. Суммы в копейках.
 
 ## Требования
 
@@ -76,7 +76,7 @@
 | PAN в GET /api/cards/{pan} (CM-05) | невалидный: карта удалена | PAN карты после DELETE /api/cards/{pan} | 404 |
 | | невалидный: длина не 16 | 15 цифр | 404 |
 | | невалидный: не только цифры | 4000001234AB5678 | 404 |
-| expiryDate (CM-01) | валидный: MMYY, месяц от 01 до 12, дата создания + 3 года | карта создана 19.11.2026: 1129 | значение в ответе совпадает |
+| expiryDate (CM-01) | валидный: MMYY, месяц от 01 до 12, дата создания + 3 года | месяц создания, год создания + 3 (MMYY) | значение в ответе совпадает |
 | | невалидный: месяц 00 или больше 12, длина не 4 | не задаётся через API | в ответах не встречается |
 
 ## 2. Граничные значения
@@ -90,7 +90,7 @@
 | amount и дневной лимит (AUTH-04) | сегодня одобрено 400 000, остаток 600 000 | 600 000 | 600 001 | ON и внутри (599 999): APPROVED, 00; OFF: DECLINED, 61 |
 | amount и месячный лимит (AUTH-05) | за прошлые дни месяца одобрено 4 700 000, остаток 300 000 | 300 000 | 300 001 | ON и внутри (299 999): APPROVED, 00; OFF: DECLINED, 61 |
 | amount и баланс (AUTH-06) | availableBalance 500 000 | 500 000 | 500 001 | ON и внутри (499 999): APPROVED, 00; OFF: DECLINED, 51 |
-| expiryDate (AUTH-03) | текущий месяц: 1126 | 1126 | 1026 | ON и внутри (1226): APPROVED, 00; OFF: DECLINED, 54 |
+| expiryDate (AUTH-03) | текущий месяц | текущий MMYY | прошлый MMYY | ON и внутри (следующий MMYY): APPROVED, 00; OFF: DECLINED, 54 |
 | amount относительно нуля (AUTH-07) | сумма больше нуля | 1 | 0 | ON: APPROVED, 00; OFF и -1: покупка не одобрена (status ≠ APPROVED) |
 
 ### Card-Management
@@ -104,11 +104,11 @@
 
 ## 3. Попарное тестирование (pairwise)
 
-Authorization: pict/model.txt (слайд 45), pict/cases.txt; 3888 комбинаций → 25 строк. C1: карта не ACTIVE — суммы только below; C2: срок истёк — баланс только below. Строки 3, 6, 8, 9, 12, 14, 17, 19, 21 нарушают несколько проверок и проверяют их порядок (AUTH-09): ожидается отказ по первой нарушенной проверке tz/04. В строке 8 обе проверки дают 54.
+Authorization: pict/model.txt, pict/cases.txt; 3888 комбинаций → 25 строк. C1: карта не ACTIVE — суммы только below; C2: срок истёк — баланс только below. Строки 3, 6, 8, 9, 12, 14, 17, 19, 21 нарушают несколько проверок и проверяют их порядок (AUTH-09): ожидается отказ по первой нарушенной проверке tz/04. В строке 8 обе проверки дают 54.
 
-Card-Management: pict/model-card-management.txt (слайд 46), pict/cases-card-management.txt; 1536 комбинаций → 43 строки. Невалидные значения помечены ~, в строке не больше одного. C1: месячный лимит 0 только при дневном 0 (в tz/05 месячный = дневной × 30).
+Card-Management: pict/model-card-management.txt, pict/cases-card-management.txt; 1536 комбинаций → 43 строки. Невалидные значения помечены ~, в строке не больше одного. C1: месячный лимит 0 только при дневном 0 (в tz/05 месячный = дневной × 30).
 
-Сочетания трёх и более параметров pairwise не покрывает (слайд 26), критичные добавлены вручную: TC-AUTH-MAN-01..04.
+Сочетания трёх и более параметров pairwise не покрывает, критичные добавлены вручную: TC-AUTH-MAN-01..04.
 
 ## 4. Тест-кейсы
 
@@ -132,9 +132,9 @@ Card-Management: pict/model-card-management.txt (слайд 46), pict/cases-card
 | TC-AUTH-BVA-07 | AUTH-06 | позитивный; баланс, внутри | availableBalance 500 000 | POST /api/internal/authorize на 499 999 | APPROVED, 00; баланс 1 |
 | TC-AUTH-BVA-08 | AUTH-06 | позитивный; баланс, ON | То же | POST /api/internal/authorize на 500 000 | APPROVED, 00; баланс 0 |
 | TC-AUTH-BVA-09 | AUTH-06 | негативный; баланс, OFF | То же | POST /api/internal/authorize на 500 001 | DECLINED, 51 |
-| TC-AUTH-BVA-10 | AUTH-03 | позитивный; срок, внутри (ON и OFF в TC-AUTH-PW-20 и TC-AUTH-PW-11) | Срок карты 1226 | POST /api/internal/authorize на 100 000 | APPROVED, 00 |
+| TC-AUTH-BVA-10 | AUTH-03 | позитивный; срок, внутри (ON и OFF в TC-AUTH-PW-20 и TC-AUTH-PW-11) | expiryDate = следующий MMYY | POST /api/internal/authorize на 100 000 | APPROVED, 00 |
 | TC-AUTH-BVA-11 | AUTH-07 | позитивный; граница суммы, ON | Базовая карта | POST /api/internal/authorize на 1 | APPROVED, 00; баланс 1 999 999 |
-| TC-AUTH-MAN-01 | AUTH-09 | негативный; ручное: статус, срок и сумма нарушены одновременно | BLOCKED, срок 1026, dailyLimit и баланс 50 000 | POST /api/internal/authorize на 100 000 | DECLINED, CARD_BLOCKED (статус проверяется первым) |
+| TC-AUTH-MAN-01 | AUTH-09 | негативный; ручное: статус, срок и сумма нарушены одновременно | BLOCKED, срок прошлый MMYY, dailyLimit и баланс 50 000 | POST /api/internal/authorize на 100 000 | DECLINED, CARD_BLOCKED (статус проверяется первым) |
 | TC-AUTH-MAN-02 | AUTH-04, AUTH-05, AUTH-06 | позитивный; ручное: три ON-точки сразу | dailyLimit, monthlyLimit и баланс по 100 000 | POST /api/internal/authorize на 100 000 | APPROVED, 00; баланс 0 |
 | TC-AUTH-MAN-03 | AUTH-04 | негативный; ручное: повтор после исчерпания дневного лимита | dailyLimit 100 000 | 1) POST /api/internal/authorize на 100 000; 2) POST /api/internal/authorize на 1 | 1) APPROVED, 00; 2) DECLINED, 61 |
 | TC-AUTH-MAN-04 | AUTH-01, CM-05 | негативный; ручное: удалённая карта | Базовая карта удалена через DELETE | POST /api/internal/authorize на 100 000 | DECLINED, 14 |
@@ -150,7 +150,7 @@ Card-Management: pict/model-card-management.txt (слайд 46), pict/cases-card
 | TC-CM-BVA-02 | CM-03 | негативный; длина PAN, OFF 17 | Карта создана | GET с PAN и лишней цифрой | 404 |
 | TC-CM-BVA-03 | CM-04 | негативный; цифра Луна, OFF c - 1 (mod 10) | Карта создана | GET с последней цифрой c - 1 (mod 10) | 404 |
 | TC-CM-BVA-04 | CM-04 | негативный; цифра Луна, OFF c + 1 (mod 10) | Карта создана | GET с последней цифрой c + 1 (mod 10) | 404 |
-| TC-CM-BVA-05 | CM-01 | позитивный; формат expiryDate | Нет | POST /api/cards/generate, count 100 | У всех карт expiryDate из 4 цифр, месяц от 01 до 12 (на 19.11.2026: 1129) |
+| TC-CM-BVA-05 | CM-01 | позитивный; формат expiryDate | Нет | POST /api/cards/generate, count 100 | У всех карт expiryDate из 4 цифр, месяц от 01 до 12, год на 3 больше года создания |
 
 ### Authorization: строки pict/cases.txt
 
@@ -159,30 +159,30 @@ Card-Management: pict/model-card-management.txt (слайд 46), pict/cases-card
 | ID | Требование | Источник (класс / граница / строка набора) | Предусловие | Шаги | Ожидаемый результат |
 |---|---|---|---|---|---|
 | TC-AUTH-PW-01 | AUTH-02 | негативный; строка 1 | EXPIRED; 200 000 / 200 000 / 200 000; срок +3 года | POS, mcc 5812 | DECLINED, 54 |
-| TC-AUTH-PW-02 | AUTH-02 | негативный; строка 2 | BLOCKED; 200 000 / 200 000 / 200 000; срок 1126 | ATM, mcc 5411 | DECLINED, CARD_BLOCKED |
-| TC-AUTH-PW-03 | AUTH-02, AUTH-09 | негативный; строка 3 (первым срабатывает статус) | INACTIVE; 200 000 / 200 000 / 200 000; срок 1026 | ECOM, mcc 5411 | DECLINED, CARD_INACTIVE |
+| TC-AUTH-PW-02 | AUTH-02 | негативный; строка 2 | BLOCKED; 200 000 / 200 000 / 200 000; срок текущий MMYY | ATM, mcc 5411 | DECLINED, CARD_BLOCKED |
+| TC-AUTH-PW-03 | AUTH-02, AUTH-09 | негативный; строка 3 (первым срабатывает статус) | INACTIVE; 200 000 / 200 000 / 200 000; срок прошлый MMYY | ECOM, mcc 5411 | DECLINED, CARD_INACTIVE |
 | TC-AUTH-PW-04 | AUTH-02 | негативный; строка 4 | INACTIVE; 200 000 / 200 000 / 200 000; срок +3 года | ATM, mcc 3501 | DECLINED, CARD_INACTIVE |
-| TC-AUTH-PW-05 | AUTH-02 | негативный; строка 5 | EXPIRED; 200 000 / 200 000 / 200 000; срок 1126 | ECOM, mcc 5732 | DECLINED, 54 |
-| TC-AUTH-PW-06 | AUTH-02, AUTH-09 | негативный; строка 6 (первым срабатывает статус) | BLOCKED; 200 000 / 200 000 / 200 000; срок 1026 | POS, mcc 5732 | DECLINED, CARD_BLOCKED |
-| TC-AUTH-PW-07 | AUTH-02 | негативный; строка 7 | EXPIRED; 200 000 / 200 000 / 200 000; срок 1126 | POS, mcc 5411 | DECLINED, 54 |
-| TC-AUTH-PW-08 | AUTH-02, AUTH-09 | негативный; строка 8 (первым срабатывает статус) | EXPIRED; 200 000 / 200 000 / 200 000; срок 1026 | ATM, mcc 3501 | DECLINED, 54 |
+| TC-AUTH-PW-05 | AUTH-02 | негативный; строка 5 | EXPIRED; 200 000 / 200 000 / 200 000; срок текущий MMYY | ECOM, mcc 5732 | DECLINED, 54 |
+| TC-AUTH-PW-06 | AUTH-02, AUTH-09 | негативный; строка 6 (первым срабатывает статус) | BLOCKED; 200 000 / 200 000 / 200 000; срок прошлый MMYY | POS, mcc 5732 | DECLINED, CARD_BLOCKED |
+| TC-AUTH-PW-07 | AUTH-02 | негативный; строка 7 | EXPIRED; 200 000 / 200 000 / 200 000; срок текущий MMYY | POS, mcc 5411 | DECLINED, 54 |
+| TC-AUTH-PW-08 | AUTH-02, AUTH-09 | негативный; строка 8 (первым срабатывает статус) | EXPIRED; 200 000 / 200 000 / 200 000; срок прошлый MMYY | ATM, mcc 3501 | DECLINED, 54 |
 | TC-AUTH-PW-09 | AUTH-05, AUTH-09 | негативный; строка 9 (первым срабатывает месячный лимит) | ACTIVE; 100 000 / 99 999 / 99 999; срок +3 года | ECOM, mcc 3501 | DECLINED, 61 |
-| TC-AUTH-PW-10 | AUTH-04 | негативный; строка 10 | ACTIVE; 99 999 / 100 000 / 100 000; срок 1126 | POS, mcc 3501 | DECLINED, 61 |
-| TC-AUTH-PW-11 | AUTH-03 | негативный; строка 11 | ACTIVE; 100 000 / 100 000 / 200 000; срок 1026 | ATM, mcc 5732 | DECLINED, 54 |
+| TC-AUTH-PW-10 | AUTH-04 | негативный; строка 10 | ACTIVE; 99 999 / 100 000 / 100 000; срок текущий MMYY | POS, mcc 3501 | DECLINED, 61 |
+| TC-AUTH-PW-11 | AUTH-03 | негативный; строка 11 | ACTIVE; 100 000 / 100 000 / 200 000; срок прошлый MMYY | ATM, mcc 5732 | DECLINED, 54 |
 | TC-AUTH-PW-12 | AUTH-04, AUTH-09 | негативный; строка 12 (первым срабатывает дневной лимит) | ACTIVE; 99 999 / 99 999 / 100 000; срок +3 года | ATM, mcc 5411 | DECLINED, 61 |
-| TC-AUTH-PW-13 | AUTH-06 | негативный; строка 13 | ACTIVE; 200 000 / 100 000 / 99 999; срок 1126 | ATM, mcc 5812 | DECLINED, 51 |
+| TC-AUTH-PW-13 | AUTH-06 | негативный; строка 13 | ACTIVE; 200 000 / 100 000 / 99 999; срок текущий MMYY | ATM, mcc 5812 | DECLINED, 51 |
 | TC-AUTH-PW-14 | AUTH-04, AUTH-09 | негативный; строка 14 (первым срабатывает дневной лимит) | ACTIVE; 99 999 / 99 999 / 99 999; срок +3 года | POS, mcc 5732 | DECLINED, 61 |
-| TC-AUTH-PW-15 | AUTH-02 | негативный; строка 15 | INACTIVE; 200 000 / 200 000 / 200 000; срок 1126 | ECOM, mcc 5812 | DECLINED, CARD_INACTIVE |
-| TC-AUTH-PW-16 | AUTH-05 | негативный; строка 16 | ACTIVE; 100 000 / 99 999 / 100 000; срок 1126 | ECOM, mcc 5812 | DECLINED, 61 |
-| TC-AUTH-PW-17 | AUTH-03, AUTH-09 | негативный; строка 17 (первым срабатывает срок) | ACTIVE; 200 000 / 99 999 / 200 000; срок 1026 | POS, mcc 5732 | DECLINED, 54 |
+| TC-AUTH-PW-15 | AUTH-02 | негативный; строка 15 | INACTIVE; 200 000 / 200 000 / 200 000; срок текущий MMYY | ECOM, mcc 5812 | DECLINED, CARD_INACTIVE |
+| TC-AUTH-PW-16 | AUTH-05 | негативный; строка 16 | ACTIVE; 100 000 / 99 999 / 100 000; срок текущий MMYY | ECOM, mcc 5812 | DECLINED, 61 |
+| TC-AUTH-PW-17 | AUTH-03, AUTH-09 | негативный; строка 17 (первым срабатывает срок) | ACTIVE; 200 000 / 99 999 / 200 000; срок прошлый MMYY | POS, mcc 5732 | DECLINED, 54 |
 | TC-AUTH-PW-18 | AUTH-02 | негативный; строка 18 | BLOCKED; 200 000 / 200 000 / 200 000; срок +3 года | ECOM, mcc 3501 | DECLINED, CARD_BLOCKED |
 | TC-AUTH-PW-19 | AUTH-04, AUTH-09 | негативный; строка 19 (первым срабатывает дневной лимит) | ACTIVE; 99 999 / 100 000 / 99 999; срок +3 года | ECOM, mcc 5411 | DECLINED, 61 |
-| TC-AUTH-PW-20 | AUTH-07 | позитивный; строка 20 | ACTIVE; 100 000 / 200 000 / 100 000; срок 1126 | POS, mcc 5411 | APPROVED, 00 |
-| TC-AUTH-PW-21 | AUTH-03, AUTH-09 | негативный; строка 21 (первым срабатывает срок) | ACTIVE; 99 999 / 200 000 / 200 000; срок 1026 | POS, mcc 5812 | DECLINED, 54 |
-| TC-AUTH-PW-22 | AUTH-02 | негативный; строка 22 | BLOCKED; 200 000 / 200 000 / 200 000; срок 1126 | POS, mcc 5812 | DECLINED, CARD_BLOCKED |
+| TC-AUTH-PW-20 | AUTH-07 | позитивный; строка 20 | ACTIVE; 100 000 / 200 000 / 100 000; срок текущий MMYY | POS, mcc 5411 | APPROVED, 00 |
+| TC-AUTH-PW-21 | AUTH-03, AUTH-09 | негативный; строка 21 (первым срабатывает срок) | ACTIVE; 99 999 / 200 000 / 200 000; срок прошлый MMYY | POS, mcc 5812 | DECLINED, 54 |
+| TC-AUTH-PW-22 | AUTH-02 | негативный; строка 22 | BLOCKED; 200 000 / 200 000 / 200 000; срок текущий MMYY | POS, mcc 5812 | DECLINED, CARD_BLOCKED |
 | TC-AUTH-PW-23 | AUTH-06 | негативный; строка 23 | ACTIVE; 200 000 / 200 000 / 99 999; срок +3 года | POS, mcc 5732 | DECLINED, 51 |
-| TC-AUTH-PW-24 | AUTH-07 | позитивный; строка 24 | ACTIVE; 200 000 / 100 000 / 100 000; срок 1126 | POS, mcc 5732 | APPROVED, 00 |
-| TC-AUTH-PW-25 | AUTH-02 | негативный; строка 25 | INACTIVE; 200 000 / 200 000 / 200 000; срок 1126 | POS, mcc 5732 | DECLINED, CARD_INACTIVE |
+| TC-AUTH-PW-24 | AUTH-07 | позитивный; строка 24 | ACTIVE; 200 000 / 100 000 / 100 000; срок текущий MMYY | POS, mcc 5732 | APPROVED, 00 |
+| TC-AUTH-PW-25 | AUTH-02 | негативный; строка 25 | INACTIVE; 200 000 / 200 000 / 200 000; срок текущий MMYY | POS, mcc 5732 | DECLINED, CARD_INACTIVE |
 
 ### Card-Management: строки pict/cases-card-management.txt
 
