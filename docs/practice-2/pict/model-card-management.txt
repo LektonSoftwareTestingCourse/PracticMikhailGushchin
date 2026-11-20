@@ -1,11 +1,3 @@
-# Модель PICT: Card-Management, создание карты POST /api/cards
-# Основа: лекция 3, слайд 46 (pairwise по условиям создания карты);
-# tz/05-card-management.md, разделы 2, 3 и 6. Значения: классы из test-design.md, раздел 1.
-# absent - поле не передано, берётся значение по умолчанию из таблицы cards.
-# ~ - невалидное значение: PICT ставит в строку не больше одного такого значения
-#     (один невалидный класс на кейс), а все пары валидных значений покрывает
-#     в строках без невалидных значений.
-
 bin:              digits_6, ~digits_5, ~digits_7, ~letters
 cardholder_name:  valid, ~empty
 currency_code:    code_643, ~digits_2, ~digits_4
@@ -13,8 +5,4 @@ daily_limit:      positive, zero, absent, ~negative
 monthly_limit:    positive, zero, absent, ~negative
 initial_balance:  positive, zero, absent, ~negative
 
-# Ограничения
-
-# C1. Месячный лимит не меньше дневного: в tz/05 (генератор) месячный = дневной x 30.
-#     Нулевой месячный лимит при ненулевом дневном бессмыслен.
 IF [monthly_limit] = "zero" THEN [daily_limit] <> "positive" AND [daily_limit] <> "absent";

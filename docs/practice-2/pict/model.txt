@@ -1,8 +1,3 @@
-# Модель PICT: Authorization, POST /api/internal/authorize
-# Основа: лекция 3, слайд 45; ТЗ ЛР-2, часть 2; tz/04-authorization.md, раздел 2.
-# Суммы сравниваются с остатком: остаток лимита = лимит минус уже одобренное.
-# below - меньше остатка, equal - ровно остаток, above - больше остатка на 1 копейку.
-
 card_status:        ACTIVE, INACTIVE, BLOCKED, EXPIRED
 amount_vs_daily:    below, equal, above
 amount_vs_monthly:  below, equal, above
@@ -11,12 +6,7 @@ expiry:             valid, current_month, expired
 terminal_type:      pos, atm, ecom
 mcc:                grocery, restaurant, electronics, travel
 
-# Ограничения
-
-# C1. Карта не в статусе ACTIVE отклоняется на шаге 2 алгоритма,
-#     до проверки лимитов и баланса. Превышения для неё не проверяются.
 IF [card_status] <> "ACTIVE" THEN [amount_vs_daily] = "below"
     AND [amount_vs_monthly] = "below" AND [amount_vs_balance] = "below";
 
-# C2. Карта с истёкшим сроком отклоняется на шаге 3, до проверки баланса.
 IF [expiry] = "expired" THEN [amount_vs_balance] = "below";
