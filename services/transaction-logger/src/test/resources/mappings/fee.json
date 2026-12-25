@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/simulator/merchant/fee",
+    "bodyPatterns": [
+      { "matchesJsonPath": "$[?(@.amount == 300 && @.terminalId == 'TERM0001')]" },
+      { "matchesJsonPath": "$.pan" },
+      { "matchesJsonPath": "$.stan" },
+      { "matchesJsonPath": "$.transmissionDateTime" }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "acquirerFee": 5 }
+  }
+}

@@ -1,0 +1,31 @@
+name: Integration tests
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  integration-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Verify from a clean build
+        run: mvn -B -ntp -f services/pom.xml -Pintegration-tests clean verify
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: failsafe-first
+          path: services/*/target/failsafe-reports/
+          if-no-files-found: error
+      - name: Verify again on the same runner
+        id: repeat
+        run: mvn -B -ntp -f services/pom.xml -Pintegration-tests verify
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.repeat.outcome != 'skipped'
+        with:
+          name: failsafe-second
+          path: services/*/target/failsafe-reports/
+          if-no-files-found: error
