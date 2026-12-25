@@ -36,6 +36,15 @@ function Assert-KnownDefects([datetime]$started) {
             $null -ne $case.error -or $null -ne $case.skipped) {
             throw "Unexpected result for $($case.name); inspect the Surefire report."
         }
+        $message = $case.failure.message -replace '\s+', ' '
+        if ($case.name -eq 'responseMti' -and
+            $message.Trim() -ne "1 expectation failed. JSON path mti doesn't match. Expected: 0110 Actual: 0100") {
+            throw 'Expected an approved authorization with MTI 0100 instead of 0110.'
+        }
+        if ($case.name -eq 'rollbackReleasesLimit' -and
+            $message.Trim() -ne 'Authorization after rollback Expected: <200> but: was <400>') {
+            throw 'Expected a limit decline (61) on the payment after rollback.'
+        }
     }
     Write-Host "Confirmed $($cases.Count) known contract assertion failures."
 }

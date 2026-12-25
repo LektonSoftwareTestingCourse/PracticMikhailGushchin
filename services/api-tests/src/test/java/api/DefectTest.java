@@ -127,9 +127,16 @@ class DefectTest {
     @DisplayName("По api-spec ответ на 0100 должен содержать 0110")
     void responseMti() {
         // api-spec §3 AuthorizationResponse
-        given().spec(gateway()).body(payment(card(), 1))
-            .when().post(TX)
-            .then().statusCode(200).body("mti", equalTo("0110"));
+        var tx = payment(card(), 1);
+        tx.put("issuerId", "ISS001");
+
+        var response = given().spec(service(AUTH_PORT)).body(tx)
+            .when().post(AUTH)
+            .then().statusCode(200)
+                .body("status", equalTo("APPROVED"), "responseCode", equalTo("00"),
+                        "stan", equalTo(tx.get("stan")));
+
+        response.body("mti", equalTo("0110"));
     }
 
     @Test
@@ -250,11 +257,17 @@ class DefectTest {
             .then().statusCode(200).body("responseCode", equalTo("00"));
         balance(pan, 200);
 
-        given().spec(gateway()).body(payment(pan, 100))
-            .when().post(TX)
-            .then()
-                .statusCode(200)
-                .body("responseCode", equalTo("00"), "status", equalTo("APPROVED"));
+        var next = payment(pan, 100);
+        next.put("issuerId", "ISS001");
+        var response = given().spec(service(AUTH_PORT)).body(next)
+            .when().post(AUTH);
+
+        if (response.statusCode() == 400) {
+            response.then().body("status", equalTo("DECLINED"), "responseCode", equalTo("61"),
+                    "declineReason", equalTo("EXCEEDS_AMOUNT_LIMIT"), "stan", equalTo(next.get("stan")));
+        }
+        assertThat("Authorization after rollback", response.statusCode(), equalTo(200));
+        response.then().body("responseCode", equalTo("00"), "status", equalTo("APPROVED"));
     }
 
     @Test
